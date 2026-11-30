@@ -21,10 +21,12 @@ function LiveClassroom() {
   const username = user?.name || location.state?.username || 'Guest';
   const role = user?.role || location.state?.role || 'student';
 
-  // JaaS / Jitsi Real Integration State
+  // Self-Hosted Jitsi Meet State
   const jitsiApiRef = useRef(null);
   const isSneakLeaveRef = useRef(false);
   const [jitsiToken, setJitsiToken] = useState(null);
+  const [jitsiDomainFromApi, setJitsiDomainFromApi] = useState(null);
+  const [jitsiRoomFromApi, setJitsiRoomFromApi] = useState(null);
   const [useFallbackDomain, setUseFallbackDomain] = useState(false);
   const [isAudioMuted, setIsAudioMuted] = useState(true);
   const [isVideoMuted, setIsVideoMuted] = useState(false);
@@ -35,20 +37,20 @@ function LiveClassroom() {
   const [isWhiteboardActive, setIsWhiteboardActive] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
 
-  // 8x8 JaaS domain and App ID configuration
-  const jaasAppId = process.env.REACT_APP_JITSI_APP_ID || 'vpaas-magic-cookie-9c8d3d139d304e2ab96e890e756b9a0a';
-  const activeJwt = jitsiToken || process.env.REACT_APP_JITSI_JWT || null;
+  // Self-hosted Jitsi domain and JWT configuration (meet.livesprachzentrum.com)
+  const configuredDomain = jitsiDomainFromApi || process.env.REACT_APP_JITSI_DOMAIN || 'meet.livesprachzentrum.com';
+  const activeJwt = !useFallbackDomain ? (jitsiToken || process.env.REACT_APP_JITSI_JWT || null) : null;
 
   // Formate le nom de la salle (ex: mock-1 -> Mock 1)
   const formattedRoomName = roomId.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
   const levelMatch = roomId.replace('room-', '').toUpperCase();
 
   // Determine active domain and room name:
-  // If activeJwt is present and fallback isn't forced, use 8x8.vc JaaS.
-  // If no JWT or auth required by JaaS, fallback to meet.jit.si seamlessly.
-  const isJaaS = Boolean(activeJwt) && !useFallbackDomain;
-  const activeDomain = isJaaS ? (process.env.REACT_APP_JITSI_DOMAIN || '8x8.vc') : 'meet.jit.si';
-  const activeRoomName = isJaaS ? `${jaasAppId}/LiveSprachzentrum_${roomId}` : `LiveSprachzentrum_${roomId}`;
+  // Primary: self-hosted Jitsi server (meet.livesprachzentrum.com).
+  // Fallback: meet.jit.si if the self-hosted server is temporarily unreachable.
+  const isSelfHosted = !useFallbackDomain;
+  const activeDomain = isSelfHosted ? configuredDomain : 'meet.jit.si';
+  const activeRoomName = (isSelfHosted && jitsiRoomFromApi) ? jitsiRoomFromApi : `LiveSprachzentrum_${roomId}`;
 
   // Live Classroom UI state
   const [activePanel, setActivePanel] = useState('none');
@@ -321,7 +323,7 @@ function LiveClassroom() {
 
   // eBook state removed, using Bibliothek directly
 
-  // Fetch JaaS token/session configuration on mount
+  // Fetch self-hosted Jitsi token/session configuration on mount
   useEffect(() => {
     const fetchJitsiToken = async () => {
       try {
@@ -335,8 +337,14 @@ function LiveClassroom() {
         if (response.data?.token) {
           setJitsiToken(response.data.token);
         }
+        if (response.data?.domain) {
+          setJitsiDomainFromApi(response.data.domain);
+        }
+        if (response.data?.roomName) {
+          setJitsiRoomFromApi(response.data.roomName);
+        }
       } catch (err) {
-        console.warn('JaaS token endpoint notice:', err?.message || err);
+        console.warn('Jitsi token endpoint notice:', err?.message || err);
       } finally {
         setIsMeetingLoading(false);
       }
@@ -487,7 +495,7 @@ function LiveClassroom() {
             key={`${activeDomain}_${activeRoomName}`}
             domain={activeDomain}
             roomName={activeRoomName}
-            jwt={isJaaS ? activeJwt : undefined}
+            jwt={(isSelfHosted && activeJwt) ? activeJwt : undefined}
             configOverwrite={{
               defaultLanguage: 'fr',
               subject: formattedRoomName,
@@ -572,7 +580,7 @@ function LiveClassroom() {
               {participantCount}
             </span>
             <span className="text-gray-400">|</span>
-            <span className="text-xs text-gray-400">{isJaaS ? '8x8 JaaS' : 'Jitsi Live'}</span>
+            <span className="text-xs text-gray-400">{isSelfHosted ? 'LSZ Live' : 'Jitsi Live'}</span>
           </div>
 
           {/* Theme Toggle Button */}

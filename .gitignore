@@ -144,6 +144,9 @@ dist/
 
 # Personal files
 .antigravityignore
+*.pk
+*.pub
+*.key
 
 # B1 PDF
 B1.pdf

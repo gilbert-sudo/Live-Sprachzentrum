@@ -1,116 +1,86 @@
 const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
-const fs = require('fs');
-const path = require('path');
 
 // @route   POST /api/jitsi/token
-// @desc    Generate or return 8x8 JaaS JWT token using direct env Private Key or local file
+// @desc    Generate HS256 JWT token for self-hosted Jitsi Meet (meet.livesprachzentrum.com)
 // @access  Public
 router.post('/token', (req, res) => {
   try {
     const { roomId, username = 'Guest', role = 'student', email, userId } = req.body;
 
-    const jaasAppId = process.env.JAAS_APP_ID || 'vpaas-magic-cookie-9c8d3d139d304e2ab96e890e756b9a0a';
-    let jaasApiKey = process.env.JAAS_API_KEY || 'vpaas-magic-cookie-9c8d3d139d304e2ab96e890e756b9a0a/1c6de4';
-    const staticJwt = process.env.JAAS_JWT;
+    const jitsiDomain = process.env.JITSI_DOMAIN || 'meet.livesprachzentrum.com';
+    const jitsiAppId = process.env.JITSI_APP_ID || 'livesprachzentrum';
+    const jitsiAppSecret = process.env.JITSI_APP_SECRET;
 
-    let privateKey = process.env.JAAS_PRIVATE_KEY;
+    const safeRoomSuffix = String(roomId || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const formattedRoomName = `LiveSprachzentrum_${safeRoomSuffix}`;
+    const isModerator = role === 'admin' || role === 'teacher' || role === 'moderator';
 
-    if (privateKey) {
-      privateKey = privateKey.replace(/\\n/g, '\n');
-    } else {
-      console.error('[JaaS] JAAS_PRIVATE_KEY is missing in .env!');
-      return res.status(500).json({ success: false, message: 'JAAS_PRIVATE_KEY missing in .env' });
-    }
-
-    const formattedRoomName = `${jaasAppId}/LiveSprachzentrum_${roomId || 'default'}`;
-    const isModerator = true;
-
-    // 1. If static JWT token is provided in .env
-    if (staticJwt) {
-      console.log('[JaaS] Serving static JWT from .env');
-      return res.json({
-        success: true,
-        token: staticJwt,
-        appId: jaasAppId,
-        roomName: formattedRoomName,
-        isModerator
-      });
-    }
-
-    // Format kid as "AppId/KeyId"
-    const rawKeyId = jaasApiKey.replace(/^vpaas-magic-cookie-[^/]+\//, '');
-    const formattedKid = `${jaasAppId}/${rawKeyId}`;
-
-    // 2. Dynamically sign 8x8 JaaS RS256 JWT using Private Key
-    if (jaasApiKey && privateKey) {
+    // Sign HS256 JWT for self-hosted Jitsi Meet (Prosody token auth)
+    if (jitsiAppSecret) {
       const now = Math.floor(Date.now() / 1000);
 
-      const isModerator = role === 'admin' || role === 'teacher' || role === 'moderator';
-
       const payload = {
-        aud: 'jitsi',
-        iss: 'chat',
-        sub: jaasAppId,
+        aud: jitsiAppId,
+        iss: jitsiAppId,
+        sub: jitsiDomain,
         room: '*',
         exp: now + 86400, // 24 hours
         nbf: now - 10,
+        moderator: isModerator,
         context: {
           user: {
-            id: userId || username,
+            id: String(userId || username),
             name: username,
-            email: email || `${username.toLowerCase().replace(/\s+/g, '')}@live-sprachzentrum.de`,
+            email: email || `${username.toLowerCase().replace(/\s+/g, '')}@livesprachzentrum.com`,
             avatar: '',
-            moderator: isModerator ? 'true' : 'false'
+            affiliation: isModerator ? 'owner' : 'member',
+            moderator: isModerator
           },
           features: {
-            recording: isModerator ? 'true' : 'false',
-            livestreaming: isModerator ? 'true' : 'false',
-            transcription: isModerator ? 'true' : 'false',
-            'screen-sharing': 'true',
-            'file-upload': 'true',
-            whiteboard: 'true',
-            'create-polls': 'true',
-            'send-groupchat': 'true'
+            recording: isModerator,
+            livestreaming: isModerator,
+            transcription: isModerator,
+            'screen-sharing': true
           }
         }
       };
 
-      const token = jwt.sign(payload, privateKey, {
-        algorithm: 'RS256',
+      const token = jwt.sign(payload, jitsiAppSecret, {
+        algorithm: 'HS256',
         header: {
-          alg: 'RS256',
-          kid: formattedKid,
+          alg: 'HS256',
           typ: 'JWT'
         }
       });
 
-      console.log(`[JaaS] Signed 24h JWT token for user '${username}' in room '${roomId}' with kid '${formattedKid}'`);
-
       return res.json({
         success: true,
         token,
-        appId: jaasAppId,
+        domain: jitsiDomain,
+        appId: jitsiAppId,
         roomName: formattedRoomName,
-        isModerator
+        isModerator,
+        mode: 'self-hosted'
       });
     }
 
-    console.warn('[JaaS] Private key or API key missing! Token generated as null.');
+    // If JITSI_APP_SECRET is not set (e.g. guest mode or local dev fallback)
     return res.json({
       success: true,
       token: null,
-      appId: jaasAppId,
+      domain: jitsiDomain,
+      appId: jitsiAppId,
       roomName: formattedRoomName,
-      isModerator
+      isModerator,
+      mode: 'guest'
     });
-
   } catch (error) {
-    console.error('[JaaS] Error generating 8x8 JaaS token:', error);
+    console.error('[Jitsi] Error generating Jitsi token:', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to process JaaS token request',
+      message: 'Failed to generate Jitsi token',
       error: error.message
     });
   }

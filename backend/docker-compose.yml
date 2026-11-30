@@ -1,0 +1,179 @@
+services:
+  # =========================================================================
+  # 1. LIVE-SPRACHZENTRUM BACKEND API + SOCKET.IO
+  # =========================================================================
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: lsz-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 5001
+    ports:
+      - "127.0.0.1:5001:5001"
+    volumes:
+      - uploads_data:/app/uploads
+    networks:
+      - lsz_net
+
+  # =========================================================================
+  # 2. CADDY 2 REVERSE PROXY (AUTOMATIC LET'S ENCRYPT HTTPS FOR API & JITSI)
+  # =========================================================================
+  caddy:
+    image: caddy:2-alpine
+    container_name: lsz-caddy
+    restart: unless-stopped
+    depends_on:
+      - backend
+      - jitsi-web
+    environment:
+      API_DOMAIN: ${API_DOMAIN:-api.livesprachzentrum.com}
+      JITSI_DOMAIN: ${JITSI_DOMAIN:-meet.livesprachzentrum.com}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - lsz_net
+      - meet.jitsi
+
+  # =========================================================================
+  # 3. SELF-HOSTED JITSI MEET VIDEO SERVER (meet.livesprachzentrum.com)
+  # =========================================================================
+  jitsi-web:
+    image: jitsi/web:stable
+    container_name: lsz-jitsi-web
+    restart: unless-stopped
+    depends_on:
+      - jitsi-prosody
+    environment:
+      PUBLIC_URL: https://${JITSI_DOMAIN:-meet.livesprachzentrum.com}
+      DISABLE_HTTPS: 1
+      ENABLE_HTTP_REDIRECT: 0
+      ENABLE_AUTH: ${JITSI_ENABLE_AUTH:-1}
+      ENABLE_GUESTS: ${JITSI_ENABLE_GUESTS:-1}
+      AUTH_TYPE: jwt
+      JWT_APP_ID: ${JITSI_APP_ID:-livesprachzentrum}
+      JWT_APP_SECRET: ${JITSI_APP_SECRET}
+      XMPP_DOMAIN: meet.jitsi
+      XMPP_AUTH_DOMAIN: auth.meet.jitsi
+      XMPP_BOSH_URL_BASE: http://jitsi-prosody:5280
+      XMPP_MUC_DOMAIN: muc.meet.jitsi
+      XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+      XMPP_GUEST_DOMAIN: guest.meet.jitsi
+      ENABLE_XMPP_WEBSOCKET: 1
+      ENABLE_COLIBRI_WEBSOCKET: 1
+      COLIBRI_WEBSOCKET_REGEX: "colibri-ws/default-id/(.*)"
+      DEFAULT_LANGUAGE: fr
+      DISABLE_DEEP_LINKING: "true"
+      ENABLE_PREJOIN_PAGE: "false"
+      TZ: Indian/Antananarivo
+    volumes:
+      - jitsi_web_config:/config
+      - jitsi_web_crontabs:/var/spool/cron/crontabs
+      - jitsi_transcripts:/usr/share/jitsi-meet/transcripts
+    networks:
+      meet.jitsi:
+
+  jitsi-prosody:
+    image: jitsi/prosody:stable
+    container_name: lsz-jitsi-prosody
+    restart: unless-stopped
+    expose:
+      - "5222"
+      - "5280"
+      - "5347"
+    environment:
+      PUBLIC_URL: https://${JITSI_DOMAIN:-meet.livesprachzentrum.com}
+      ENABLE_AUTH: ${JITSI_ENABLE_AUTH:-1}
+      ENABLE_GUESTS: ${JITSI_ENABLE_GUESTS:-1}
+      AUTH_TYPE: jwt
+      JWT_APP_ID: ${JITSI_APP_ID:-livesprachzentrum}
+      JWT_APP_SECRET: ${JITSI_APP_SECRET}
+      JWT_ALLOW_EMPTY: 0
+      XMPP_DOMAIN: meet.jitsi
+      XMPP_AUTH_DOMAIN: auth.meet.jitsi
+      XMPP_MUC_DOMAIN: muc.meet.jitsi
+      XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+      XMPP_GUEST_DOMAIN: guest.meet.jitsi
+      JICOFO_AUTH_PASSWORD: ${JICOFO_AUTH_PASSWORD}
+      JVB_AUTH_PASSWORD: ${JVB_AUTH_PASSWORD}
+      ENABLE_XMPP_WEBSOCKET: 1
+      TZ: Indian/Antananarivo
+    volumes:
+      - jitsi_prosody_config:/config
+      - jitsi_prosody_plugins:/prosody-plugins-custom
+    networks:
+      meet.jitsi:
+        aliases:
+          - xmpp.meet.jitsi
+
+  jitsi-jicofo:
+    image: jitsi/jicofo:stable
+    container_name: lsz-jitsi-jicofo
+    restart: unless-stopped
+    depends_on:
+      - jitsi-prosody
+    environment:
+      ENABLE_AUTH: ${JITSI_ENABLE_AUTH:-1}
+      AUTH_TYPE: jwt
+      XMPP_DOMAIN: meet.jitsi
+      XMPP_AUTH_DOMAIN: auth.meet.jitsi
+      XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+      XMPP_MUC_DOMAIN: muc.meet.jitsi
+      XMPP_SERVER: xmpp.meet.jitsi
+      JICOFO_AUTH_PASSWORD: ${JICOFO_AUTH_PASSWORD}
+      TZ: Indian/Antananarivo
+    volumes:
+      - jitsi_jicofo_config:/config
+    networks:
+      meet.jitsi:
+
+  jitsi-jvb:
+    image: jitsi/jvb:stable
+    container_name: lsz-jitsi-jvb
+    restart: unless-stopped
+    depends_on:
+      - jitsi-prosody
+    ports:
+      - "10000:10000/udp"
+    environment:
+      PUBLIC_URL: https://${JITSI_DOMAIN:-meet.livesprachzentrum.com}
+      XMPP_AUTH_DOMAIN: auth.meet.jitsi
+      XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+      XMPP_SERVER: xmpp.meet.jitsi
+      JVB_AUTH_PASSWORD: ${JVB_AUTH_PASSWORD}
+      JVB_PORT: 10000
+      JVB_ADVERTISE_IPS: ${ORACLE_PUBLIC_IP}
+      ENABLE_COLIBRI_WEBSOCKET: 1
+      COLIBRI_WEBSOCKET_PORT: 9090
+      TZ: Indian/Antananarivo
+    volumes:
+      - jitsi_jvb_config:/config
+    networks:
+      meet.jitsi:
+
+networks:
+  lsz_net:
+    driver: bridge
+  meet.jitsi:
+    driver: bridge
+
+volumes:
+  uploads_data:
+  caddy_data:
+  caddy_config:
+  jitsi_web_config:
+  jitsi_web_crontabs:
+  jitsi_transcripts:
+  jitsi_prosody_config:
+  jitsi_prosody_plugins:
+  jitsi_jicofo_config:
+  jitsi_jvb_config:

@@ -1,0 +1,28 @@
+{$API_DOMAIN:api.livesprachzentrum.com} {
+    encode gzip zstd
+
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options SAMEORIGIN
+        Referrer-Policy strict-origin-when-cross-origin
+        -Server
+    }
+
+    request_body {
+        max_size 512MB
+    }
+
+    reverse_proxy backend:5001
+}
+
+{$JITSI_DOMAIN:meet.livesprachzentrum.com} {
+    encode gzip zstd
+
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        -Server
+    }
+
+    reverse_proxy jitsi-web:80
+}

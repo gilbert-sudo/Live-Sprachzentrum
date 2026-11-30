@@ -14,7 +14,28 @@ const path = require('path');
 const { createRouteHandler } = require('uploadthing/express');
 const { uploadRouter } = require('./uploadthingRouter');
 
-app.use(cors());
+const allowedOrigins = process.env.CORS_ORIGINS
+  ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+  : '*';
+
+const corsOptions = {
+  origin: allowedOrigins,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  credentials: true
+};
+
+app.use(cors(corsOptions));
+
+// Healthcheck endpoints for Docker & Oracle Cloud monitoring
+const healthHandler = (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    service: 'live-sprachzentrum-api',
+    timestamp: new Date().toISOString()
+  });
+};
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
 
 // UploadThing route MUST be before express.json() - the raw body is needed
 // for HMAC signature verification on dev-stream callbacks
@@ -32,7 +53,7 @@ connectDB();
 // Socket.io setup
 const io = new Server(server, {
   cors: {
-    origin: '*', // For development, allow all
+    origin: allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']
   }
 });
