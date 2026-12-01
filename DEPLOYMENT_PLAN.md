@@ -40,12 +40,11 @@ We will execute these steps together one by one:
 1. **Cloudflare Nameservers assigned to `livesprachzentrum.com`** (configured in Tranokala `Serveurs DNS`):
    - `amit.ns.cloudflare.com`
    - `harmony.ns.cloudflare.com`
-2. **Cloudflare → DNS → Records**:
-   - `CNAME` | Name: `@` (`livesprachzentrum.com`) | Target: `2930d083dbd31413.vercel-dns-017.com` | Proxy status: **DNS only (Grey Cloud)** ✅
-   - `CNAME` | Name: `www` | Target: `2930d083dbd31413.vercel-dns-017.com` | Proxy status: **DNS only (Grey Cloud)** ✅
-   - *(Once Oracle VM is created in Step 4)*:
-     - `A` | Name: `api` | Target: `<ORACLE_VM_PUBLIC_IP>` | Proxy status: **DNS only (Grey Cloud)**
-     - `A` | Name: `meet` | Target: `<ORACLE_VM_PUBLIC_IP>` | Proxy status: **DNS only (Grey Cloud)**
+2. **Cloudflare → DNS → Records (all Grey Cloud / DNS only):**
+   - `CNAME` | Name: `@` (`livesprachzentrum.com`) | Target: `2930d083dbd31413.vercel-dns-017.com` ✅
+   - `CNAME` | Name: `www` | Target: `2930d083dbd31413.vercel-dns-017.com` ✅
+   - `A` | Name: `api` | Target: `84.235.230.193` ✅ *(switch to Frankfurt IP once allocated)*
+   - `A` | Name: `meet` | Target: `84.235.230.193` ✅ *(switch to Frankfurt IP once allocated)*
 
 ---
 
@@ -140,14 +139,33 @@ We will execute these steps together one by one:
 
 ---
 
-## 4. Routine Redeploy Commands (Oracle VM)
+## 4. Routine Redeploy & Live Server Reference
 
-Whenever code is pushed to GitHub (`main` or `dev`):
+- **Current Live Oracle VM (Marseille `eu-marseille-1`):** `84.235.230.193` (`VM.Standard.A1.Flex`, 2 OCPUs / 12 GB RAM, Always Free)
+- **Live MongoDB Atlas (`livesprachzentrum2@gmail.com`):** `livesprachzentrum.ngdwv1z.mongodb.net` (AWS Cape Town `af-south-1`, 141 docs migrated)
+- **Live Endpoints:**
+  - Frontend: `https://www.livesprachzentrum.com` (`308` ← `https://livesprachzentrum.com`)
+  - Backend API: `https://api.livesprachzentrum.com/api/health`
+  - Self-Hosted Jitsi Meet: `https://meet.livesprachzentrum.com`
+
+### Routine Backend Redeploy
 ```bash
-ssh -i /path/to/oracle-ssh.key ubuntu@<ORACLE_VM_PUBLIC_IP>
+ssh -i "oracle\ssh-key-2026-12-01.key" ubuntu@84.235.230.193
 cd ~/live-sprachzentrum
-git pull --ff-only
+git pull --ff-only origin main
 cd backend
 docker compose up -d --build
 curl -fsS https://api.livesprachzentrum.com/api/health
 ```
+
+### Future Zero-Downtime Migration to Client's Frankfurt Oracle VM (`livesprachzentrum2@gmail.com`)
+- **24/7 Cloud Auto-Grabber (runs on `84.235.230.193` even when your PC is off):**
+  Check status / logs anytime:
+  ```bash
+  ssh -i "oracle\ssh-key-2026-12-01.key" ubuntu@84.235.230.193 "docker logs --tail 20 lsz-frankfurt-grabber; cat ~/frankfurt-grabber/instance-info.json 2>/dev/null || true"
+  ```
+1. Once `lsz-frankfurt-grabber` allocates the Frankfurt VM (it stops automatically and saves the new Public IP in `~/frankfurt-grabber/instance-info.json`), run the Step 4 provisioning commands on the new Frankfurt IP.
+2. Copy `/home/ubuntu/live-sprachzentrum/backend/.env` to Frankfurt and update only `ORACLE_PUBLIC_IP=<NEW_FRANKFURT_IP>`.
+3. Run `docker compose up -d --build` on Frankfurt.
+4. Update the 2 Cloudflare DNS `A` records (`api` and `meet`) from `84.235.230.193` → `<NEW_FRANKFURT_IP>`.
+5. Verify `https://api.livesprachzentrum.com/api/health` and `https://meet.livesprachzentrum.com`, then terminate the temporary Marseille VM.
