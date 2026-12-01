@@ -24,7 +24,7 @@ router.post('/token', (req, res) => {
       const payload = {
         aud: jitsiAppId,
         iss: jitsiAppId,
-        sub: jitsiDomain,
+        sub: '*',
         room: '*',
         exp: now + 86400, // 24 hours
         nbf: now - 10,

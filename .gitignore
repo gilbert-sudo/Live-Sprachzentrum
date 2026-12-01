@@ -147,6 +147,8 @@ dist/
 *.pk
 *.pub
 *.key
+*.pem
+oracle/
 
 # B1 PDF
 B1.pdf

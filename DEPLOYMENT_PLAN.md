@@ -36,17 +36,13 @@ All personal credentials previously used during development are removed and repl
 
 We will execute these steps together one by one:
 
-### Step 1 — Cloudflare DNS + Tranokala Nameservers
-1. In **Cloudflare** (`livesprachzentrum2@gmail.com`):
-   - Click **Add a domain** → enter `livesprachzentrum.com` → choose the **Free** plan.
-   - Cloudflare will display **2 assigned nameservers** (e.g., `xxx.ns.cloudflare.com`, `yyy.ns.cloudflare.com`).
-2. In **Tranokala** (`client.tranokala.pro/clientarea.php?action=domaindetails&id=3504`):
-   - Click **Serveurs DNS** in the left sidebar.
-   - Select **Utiliser des serveurs de noms personnalisés** (Custom nameservers).
-   - Enter the 2 Cloudflare nameservers and save.
-3. Back in **Cloudflare → DNS → Records**, configure:
-   - `A` | Name: `@` | Target: `76.76.21.21` (or Vercel's project IP) | Proxy status: **DNS only (Grey Cloud)**
-   - `CNAME` | Name: `www` | Target: `cname.vercel-dns.com` (or Vercel's assigned CNAME) | Proxy status: **DNS only (Grey Cloud)**
+### Step 1 — Cloudflare DNS + Tranokala Nameservers ✅ (Completed)
+1. **Cloudflare Nameservers assigned to `livesprachzentrum.com`** (configured in Tranokala `Serveurs DNS`):
+   - `amit.ns.cloudflare.com`
+   - `harmony.ns.cloudflare.com`
+2. **Cloudflare → DNS → Records**:
+   - `CNAME` | Name: `@` (`livesprachzentrum.com`) | Target: `2930d083dbd31413.vercel-dns-017.com` | Proxy status: **DNS only (Grey Cloud)** ✅
+   - `CNAME` | Name: `www` | Target: `2930d083dbd31413.vercel-dns-017.com` | Proxy status: **DNS only (Grey Cloud)** ✅
    - *(Once Oracle VM is created in Step 4)*:
      - `A` | Name: `api` | Target: `<ORACLE_VM_PUBLIC_IP>` | Proxy status: **DNS only (Grey Cloud)**
      - `A` | Name: `meet` | Target: `<ORACLE_VM_PUBLIC_IP>` | Proxy status: **DNS only (Grey Cloud)**
