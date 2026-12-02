@@ -411,6 +411,18 @@ function LiveClassroom() {
       setIsTileView(enabled);
     });
 
+    // Track whiteboard status so the toolbar button stays in sync with Jitsi
+    externalApi.on('whiteboardStatusChanged', ({ status }) => {
+      if (status === 'SHOWN' || status === 'INSTANTIATED') {
+        setIsWhiteboardActive(true);
+      } else if (status === 'HIDDEN' || status === 'RESET' || status === 'FORBIDDEN') {
+        if (status === 'FORBIDDEN') {
+          console.warn('Jitsi whiteboard is not available or not permitted for this user.');
+        }
+        setIsWhiteboardActive(false);
+      }
+    });
+
     // Track participants count
     const updateParticipants = () => {
       try {
@@ -455,18 +467,14 @@ function LiveClassroom() {
 
 
   const toggleWhiteboard = () => {
+    if (!jitsiApiRef.current) return;
+
     if (isWhiteboardActive) {
       if (window.confirm("Voulez-vous vraiment fermer le tableau blanc ?")) {
-        if (jitsiApiRef.current) {
-          jitsiApiRef.current.executeCommand('toggleWhiteboard');
-        }
-        setIsWhiteboardActive(false);
-      }
-    } else {
-      if (jitsiApiRef.current) {
         jitsiApiRef.current.executeCommand('toggleWhiteboard');
       }
-      setIsWhiteboardActive(true);
+    } else {
+      jitsiApiRef.current.executeCommand('toggleWhiteboard');
     }
   };
 
@@ -528,6 +536,7 @@ function LiveClassroom() {
                 'tileview',
                 'toggle-camera',
                 'videoquality',
+                'whiteboard',
                 'mute-everyone',
                 'mute-video-everyone'
               ] : [
@@ -539,7 +548,8 @@ function LiveClassroom() {
                 'raisehand',
                 'tileview',
                 'toggle-camera',
-                'videoquality'
+                'videoquality',
+                'whiteboard'
               ]
             }}
             interfaceConfigOverwrite={{

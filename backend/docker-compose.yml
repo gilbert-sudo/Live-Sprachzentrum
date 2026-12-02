@@ -53,6 +53,7 @@ services:
     restart: unless-stopped
     depends_on:
       - jitsi-prosody
+      - jitsi-whiteboard
     environment:
       PUBLIC_URL: https://${JITSI_DOMAIN:-meet.livesprachzentrum.com}
       DISABLE_HTTPS: 1
@@ -71,6 +72,7 @@ services:
       ENABLE_XMPP_WEBSOCKET: 1
       ENABLE_COLIBRI_WEBSOCKET: 1
       COLIBRI_WEBSOCKET_REGEX: "colibri-ws/default-id/(.*)"
+      WHITEBOARD_COLLAB_SERVER_URL_BASE: http://whiteboard.meet.jitsi
       DEFAULT_LANGUAGE: fr
       DISABLE_DEEP_LINKING: "true"
       ENABLE_PREJOIN_PAGE: "false"
@@ -81,6 +83,15 @@ services:
       - jitsi_transcripts:/usr/share/jitsi-meet/transcripts
     networks:
       meet.jitsi:
+
+  jitsi-whiteboard:
+    image: jitsi/excalidraw-backend:latest
+    container_name: lsz-jitsi-whiteboard
+    restart: unless-stopped
+    networks:
+      meet.jitsi:
+        aliases:
+          - whiteboard.meet.jitsi
 
   jitsi-prosody:
     image: jitsi/prosody:stable
